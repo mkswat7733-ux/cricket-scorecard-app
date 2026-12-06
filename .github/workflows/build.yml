@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p app
+          unzip -o ./*.zip -d app
+          PUBSPEC=$(find app -name pubspec.yaml -not -path "*/.*" | head -1)
+          echo "APP_DIR=$(dirname "$PUBSPEC")" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android files
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter create --org com.webdsoft --project-name cricket_scorecard --platforms=android .
+
+      - name: Remove default test
+        working-directory: ${{ env.APP_DIR }}
+        run: rm -f test/widget_test.dart
+
+      - name: Get packages
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter pub get
+
+      - name: Analyze (info only)
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter analyze || true
+
+      - name: Build release APK
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cricket-scorecard-apk
+          path: ${{ env.APP_DIR }}/build/app/outputs/flutter-apk/app-release.apk
